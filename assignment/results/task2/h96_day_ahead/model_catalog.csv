@@ -1,0 +1,38 @@
+name,family,historical_covariates,future_covariates,update_mode,tuning,important_parameters
+AutoLinearRegression,MLForecast,False,False,frozen,native,"('lags', 'lag_transforms', 'fit_intercept')"
+AutoRidge,MLForecast,False,False,frozen,native,"('lags', 'lag_transforms', 'alpha')"
+AutoLasso,MLForecast,False,False,frozen,native,"('lags', 'lag_transforms', 'alpha')"
+AutoElasticNet,MLForecast,False,False,frozen,native,"('lags', 'lag_transforms', 'alpha', 'l1_ratio')"
+AutoRandomForest,MLForecast,False,False,frozen,native,"('lags', 'n_estimators', 'max_depth', 'min_samples_leaf')"
+AutoLGBM,MLForecast,False,False,frozen,native,"('lags', 'learning_rate', 'num_leaves', 'min_child_samples', 'n_estimators')"
+AutoXGBoost,MLForecast,False,False,frozen,native,"('lags', 'learning_rate', 'max_depth', 'n_estimators', 'reg_lambda')"
+AutoCatboost,MLForecast,False,False,frozen,native,"('lags', 'learning_rate', 'depth', 'iterations', 'l2_leaf_reg')"
+AutoPatchTST,NeuralForecast,False,False,frozen,native,"('input_size', 'patch_len', 'stride', 'hidden_size', 'n_heads', 'encoder_layers', 'dropout', 'learning_rate', 'max_steps')"
+AutoNBEATS,NeuralForecast,False,False,frozen,native,"('input_size', 'n_blocks', 'mlp_units', 'learning_rate', 'max_steps')"
+AutoNHITS,NeuralForecast,True,True,frozen,native,"('input_size', 'n_pool_kernel_size', 'n_freq_downsample', 'mlp_units', 'learning_rate', 'max_steps')"
+AutoTFT,NeuralForecast,True,True,frozen,native,"('input_size', 'hidden_size', 'n_head', 'dropout', 'learning_rate', 'max_steps')"
+AutoDeepAR,NeuralForecast,False,True,frozen,native,"('input_size', 'lstm_hidden_size', 'lstm_n_layers', 'lstm_dropout', 'learning_rate', 'max_steps')"
+AutoARIMA,StatsForecast,False,False,state_update,native,"('season_length', 'order', 'seasonal_order', 'include_mean', 'include_drift')"
+AutoETS,StatsForecast,False,False,state_update,native,"('season_length', 'model', 'damped')"
+AutoCES,StatsForecast,False,False,state_update,native,"('season_length', 'model')"
+Theta,StatsForecast,False,False,state_update,framework,"('season_length', 'decomposition_type')"
+DynamicOptimizedTheta,StatsForecast,False,False,state_update,framework,"('season_length', 'decomposition_type')"
+SeasonalNaive,StatsForecast,False,False,frozen,fixed,"('season_length',)"
+HistoricAverage,StatsForecast,False,False,frozen,fixed,()
+ZeroModel,StatsForecast,False,False,frozen,fixed,()
+CrostonClassic,StatsForecast,False,False,frozen,fixed,()
+ADIDA,StatsForecast,False,False,frozen,fixed,()
+IMAPA,StatsForecast,False,False,frozen,fixed,()
+Prophet,Prophet,False,True,frozen,framework,"('changepoint_prior_scale', 'seasonality_prior_scale', 'seasonality_mode')"
+Chronos,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+TimesFM,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+Moirai,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+Toto,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+TiRex,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+Sundial,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+FlowState,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+T0,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+Tafsut,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+PatchTSTFM,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+TabPFN,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"
+TimeGPT,Foundation,False,False,frozen,fixed,"('checkpoint/model', 'context_length', 'inference configuration')"

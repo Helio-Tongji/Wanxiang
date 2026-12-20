@@ -1,0 +1,2 @@
+model,weight_policy,n_origins,n_predictions,mae,rmse,mean_mase
+DirectRidgeNWP,frozen,32,3072,0.3869794631405689,0.6082344941873098,1.3007559227150145
