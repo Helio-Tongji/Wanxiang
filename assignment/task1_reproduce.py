@@ -196,7 +196,7 @@ def plot_task1_figures(
         ),
     ]
 
-    fig, axes = plt.subplots(2, 1, figsize=(13.0, 7.6), sharex=False)
+    fig, axes = plt.subplots(2, 1, figsize=(13.0, 8.6), sharex=False)
     sn_fc = result.test_results["SeasonalNaive"].forecasts
     ar_fc = result.test_results["AutoRidge"].forecasts
 
@@ -245,16 +245,51 @@ def plot_task1_figures(
         )
         ax.axvline(origin, color="#dc2626", linestyle=":", linewidth=1.5, label="预测起点 (Origin)")
         ax.axvspan(sub_ar["ds"].iloc[0], sub_ar["ds"].iloc[-1], color="#dbeafe", alpha=0.28)
-        ax.set_title(title, fontsize=11, fontweight="bold")
+        ax.set_title(title, fontsize=11, fontweight="bold", pad=52)
         ax.set_ylabel("发电功率 (Power)")
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d %H:%M"))
         ax.grid(alpha=0.22)
-        ax.legend(loc="upper left", ncol=3, fontsize=8.8)
+        ax.legend(
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.02),
+            ncol=3,
+            fontsize=8.8,
+            frameon=True,
+            facecolor="white",
+            edgecolor="#cbd5e1",
+        )
 
     axes[-1].set_xlabel("时间（15分钟采样）")
-    fig.tight_layout()
-    fig.savefig(figures_dir / "task1_power_comparison.png", dpi=180)
+    fig.tight_layout(h_pad=2.8)
+    fig.savefig(figures_dir / "task1_power_comparison.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
+
+
+def redraw_from_saved(data: ForecastData, results_dir: Path, figures_dir: Path) -> None:
+    """从已保存的 CSV/JSON 快速重绘第一题图表（无需重新训练）。"""
+    from types import SimpleNamespace
+
+    summary = json.loads((results_dir / "task1_summary.json").read_text(encoding="utf-8"))
+    fc_all = pd.read_csv(
+        results_dir / "test_comparison_forecasts.csv",
+        parse_dates=["ds", "origin"],
+    )
+    sc_all = pd.read_csv(results_dir / "test_comparison_scores.csv")
+    val_df = pd.read_csv(results_dir / "validation_scores.csv")
+
+    test_results = {
+        alias: SimpleNamespace(
+            forecasts=sub_f,
+            summary=sc_all.loc[sc_all["model"] == alias].copy(),
+        )
+        for alias, sub_f in fc_all.groupby("model")
+    }
+    res_ns = SimpleNamespace(
+        boundaries=summary["boundaries"],
+        leaderboard=val_df,
+        test_results=test_results,
+    )
+    plot_task1_figures(data, res_ns, figures_dir)
 
 
 def main() -> None:
@@ -280,6 +315,11 @@ def main() -> None:
         future_covariate_cols=future,
         future_covariates=frame[["unique_id", "ds", *future]],
     )
+
+    if "--plot-only" in sys.argv:
+        redraw_from_saved(data, results_dir, figures_dir)
+        print("Redrew Task 1 figures from saved CSVs.")
+        return
 
     models = [
         create_model("SeasonalNaive", h=96, season_length=96),

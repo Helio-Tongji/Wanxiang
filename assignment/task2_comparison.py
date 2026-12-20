@@ -451,7 +451,7 @@ def plot_task2_figures(
         else sorted_err.iloc[1]
     )
 
-    fig, axes = plt.subplots(2, 2, figsize=(15.5, 8.2), gridspec_kw={"height_ratios": [1.25, 1.0]})
+    fig, axes = plt.subplots(2, 2, figsize=(15.8, 10.2), gridspec_kw={"height_ratios": [1.22, 1.0]})
     met_indexed = frame.set_index("ds")
 
     cases = [
@@ -517,12 +517,20 @@ def plot_task2_figures(
 
         ax_p.axvline(origin, color="#dc2626", linestyle=":", linewidth=1.4)
         ax_p.axvspan(horizon_ds[0], horizon_ds[-1], color="#fef2f2", alpha=0.4)
-        ax_p.set_title(col_title, fontsize=10.5, fontweight="bold")
+        ax_p.set_title(col_title, fontsize=10.4, fontweight="bold", pad=56)
         ax_p.set_ylabel("发电功率 (Power)")
         ax_p.xaxis.set_major_locator(mdates.HourLocator(byhour=[0, 12]))
         ax_p.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d %H:%M"))
         ax_p.grid(alpha=0.22)
-        ax_p.legend(loc="upper left", fontsize=7.8, ncol=2)
+        ax_p.legend(
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.025),
+            fontsize=7.6,
+            ncol=4,
+            frameon=True,
+            facecolor="white",
+            edgecolor="#cbd5e1",
+        )
 
         # 下排：同步展示前1天 + 预测日24h的实测辐照度 vs NWP 预报辐照度
         full_ds = pd.DatetimeIndex(list(past_1d["ds"]) + list(horizon_ds))
@@ -565,10 +573,18 @@ def plot_task2_figures(
         ax_m.xaxis.set_major_locator(mdates.HourLocator(byhour=[0, 12]))
         ax_m.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d %H:%M"))
         ax_m.grid(alpha=0.22)
-        ax_m.legend(loc="upper left", fontsize=8.0, ncol=2)
+        ax_m.legend(
+            loc="lower center",
+            bbox_to_anchor=(0.5, 1.02),
+            fontsize=8.0,
+            ncol=2,
+            frameon=True,
+            facecolor="white",
+            edgecolor="#cbd5e1",
+        )
 
-    fig.tight_layout()
-    fig.savefig(figures_dir / "task2_high_error_analysis.png", dpi=180)
+    fig.tight_layout(h_pad=2.8, w_pad=1.6)
+    fig.savefig(figures_dir / "task2_high_error_analysis.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
 
