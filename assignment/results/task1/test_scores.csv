@@ -1,0 +1,2 @@
+model,weight_policy,n_origins,n_predictions,mae,rmse,mean_mase
+AutoRidge,frozen,32,3072,0.3503584937329481,0.6972648203879107,1.1789544453837366
