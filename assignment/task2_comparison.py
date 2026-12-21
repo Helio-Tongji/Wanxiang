@@ -309,7 +309,38 @@ def plot_task2_figures(
     }
 
     # 图 2-1：多场景误差对比（左：天气平稳 vs 天气突变；中：超短期4h vs 日前24h；右：预测步长误差曲线）
-    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(16.5, 5.2))
+    fig, (ax1, ax2, ax3) = plt.subplots(
+        1, 3, figsize=(18.4, 5.8), gridspec_kw={"width_ratios": [1.08, 1.08, 1.0]}
+    )
+
+    def _annotate_pair(ax, bars_l, bars_r, raw_l, raw_r, y_cap):
+        for bl, br, rl, rr in zip(bars_l, bars_r, raw_l, raw_r, strict=True):
+            hl, hr = bl.get_height(), br.get_height()
+            close = abs(hl - hr) < 0.06
+            yl = hl + 0.014
+            yr = hr + 0.014
+            xl = bl.get_x() + bl.get_width() / 2
+            xr = br.get_x() + br.get_width() / 2
+            if close:
+                # 高度接近时轻微错开水平位置与垂直高度，避免柱顶数值重叠
+                xl -= 0.03
+                xr += 0.03
+                if hr >= hl:
+                    yr += 0.036
+                else:
+                    yl += 0.036
+            for cx, cy, rv in ((xl, yl, rl), (xr, yr, rr)):
+                lbl = f"{rv:.3f}↑" if rv > y_cap else f"{rv:.3f}"
+                ax.text(
+                    cx,
+                    cy,
+                    lbl,
+                    ha="center",
+                    va="bottom",
+                    fontsize=7.3,
+                    color="#b91c1c" if rv > y_cap else "#0f172a",
+                    fontweight="bold" if rv > y_cap else "normal",
+                )
 
     # 子图 1：天气场景对比
     a1 = scen_df.loc[scen_df["scenario"] == "A1_晴稳平稳天气"].set_index("model")
@@ -317,11 +348,11 @@ def plot_task2_figures(
     x = np.arange(len(model_order))
     w = 0.36
     y_cap1 = 1.05
-    vals_a1 = [min(a1.loc[m, "mae"], y_cap1) for m in model_order]
-    vals_a2 = [min(a2.loc[m, "mae"], y_cap1) for m in model_order]
+    raw_a1 = [float(a1.loc[m, "mae"]) for m in model_order]
+    raw_a2 = [float(a2.loc[m, "mae"]) for m in model_order]
     b1 = ax1.bar(
         x - w / 2,
-        vals_a1,
+        [min(v, y_cap1) for v in raw_a1],
         width=w,
         color="#38bdf8",
         edgecolor="#0284c7",
@@ -329,30 +360,20 @@ def plot_task2_figures(
     )
     b2 = ax1.bar(
         x + w / 2,
-        vals_a2,
+        [min(v, y_cap1) for v in raw_a2],
         width=w,
         color="#fb7185",
         edgecolor="#e11d48",
         label="场景A2：多云/跨日突变天气 (16天)",
     )
-    for bars, raw_vals in ((b1, [a1.loc[m, "mae"] for m in model_order]), (b2, [a2.loc[m, "mae"] for m in model_order])):
-        for bar, raw_v in zip(bars, raw_vals, strict=True):
-            v = bar.get_height()
-            ax1.text(
-                bar.get_x() + bar.get_width() / 2,
-                v + 0.015,
-                f"{raw_v:.3f}",
-                ha="center",
-                va="bottom",
-                fontsize=7.6,
-            )
+    _annotate_pair(ax1, b1, b2, raw_a1, raw_a2, y_cap1)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(display_names, fontsize=8.2)
+    ax1.set_xticklabels(display_names, fontsize=8.0, rotation=24, ha="right", rotation_mode="anchor")
     ax1.set_ylabel("测试集 MAE")
     ax1.set_ylim(0, 1.15)
     ax1.set_title("维度一：不同天气条件下的日前预测误差 (h=96)", fontsize=10.8, fontweight="bold")
     ax1.grid(axis="y", alpha=0.22)
-    ax1.legend(loc="upper right", fontsize=8.5)
+    ax1.legend(loc="upper right", fontsize=8.4)
 
     # 子图 2：预测时长对比（超短期 4h vs 日前 24h，使用 MedianEnsemble 展示鲁棒集成）
     horizon_models = [
@@ -392,31 +413,24 @@ def plot_task2_figures(
         edgecolor="#6d28d9",
         label="场景B2：日前 24h (h=96)",
     )
-    for bars, raw_vals in ((b3, raw_t4), (b4, raw_t24)):
-        for bar, raw_v in zip(bars, raw_vals, strict=True):
-            v = bar.get_height()
-            lbl = f"{raw_v:.3f}↑" if raw_v > y_cap2 else f"{raw_v:.3f}"
-            ax2.text(
-                bar.get_x() + bar.get_width() / 2,
-                v + 0.015,
-                lbl,
-                ha="center",
-                va="bottom",
-                fontsize=7.6,
-                color="#b91c1c" if raw_v > y_cap2 else "#0f172a",
-                fontweight="bold" if raw_v > y_cap2 else "normal",
-            )
+    # 给截断的 AutoNHITS 柱体添加斜线纹理以醒目提示截断
+    for bar, rv in zip(b3, raw_t4, strict=True):
+        if rv > y_cap2:
+            bar.set_hatch("//")
+    _annotate_pair(ax2, b3, b4, raw_t4, raw_t24, y_cap2)
     ax2.set_xticks(x)
-    ax2.set_xticklabels(horizon_labels, fontsize=8.2)
+    ax2.set_xticklabels(horizon_labels, fontsize=8.0, rotation=24, ha="right", rotation_mode="anchor")
     ax2.set_ylabel("测试集整体 MAE（截断上限 0.95）")
-    ax2.set_ylim(0, 1.08)
+    ax2.set_ylim(0, 1.12)
     ax2.set_title("维度二：不同预测时长下的整体预测误差", fontsize=10.8, fontweight="bold")
     ax2.grid(axis="y", alpha=0.22)
-    ax2.legend(loc="upper left", fontsize=8.5)
+    ax2.legend(loc="upper left", fontsize=8.4)
 
     # 子图 3：24h 内按预测步长（Lead 1~96）的误差分布（聚焦 4 种核心有效模型对比）
+    lead_max = 0.0
     for alias in ["SeasonalNaive", "AutoRidge", "DirectRidgeNWP", "AutoNHITS"]:
         lead_df = result_24h.test_results[alias].by_lead
+        lead_max = max(lead_max, float(lead_df["mae"].max()))
         ax3.plot(
             lead_df["lead"] * 0.25,
             lead_df["mae"],
@@ -426,13 +440,13 @@ def plot_task2_figures(
         )
     ax3.set_xlabel("超前预测时长（小时，起点 17:30 UTC）")
     ax3.set_ylabel("各预测步长平均 MAE")
-    ax3.set_ylim(0, 1.05)
+    ax3.set_ylim(0, max(1.15, float(np.ceil(lead_max * 1.12 * 20) / 20)))
     ax3.set_title("日前 24h 误差随超前步长演变（正午峰值处差异最大）", fontsize=10.8, fontweight="bold")
     ax3.grid(alpha=0.22)
-    ax3.legend(loc="upper right", fontsize=8.8)
+    ax3.legend(loc="upper right", fontsize=8.6)
 
-    fig.tight_layout()
-    fig.savefig(figures_dir / "task2_scenario_comparison.png", dpi=180)
+    fig.tight_layout(w_pad=2.2)
+    fig.savefig(figures_dir / "task2_scenario_comparison.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
     # 图 2-2：两类典型大误差时段的“功率曲线 + 实测/预报气象曲线”联立诊断图
