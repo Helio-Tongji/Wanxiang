@@ -8,7 +8,7 @@
    - M3_PhysL1_NoHMM        : 晴空包络 + 温度/平滑物理基（L1 绝对误差损失，无历史）
    - M4_RawLag_NoHMM        : M3 + 直接拼接 7 天历史晴空均值（无 HMM 隐状态推理）
    - M5_NWP_Regime_NoMarkov : 三状态 L1 专家混合（仅用 NWP 似然与稳态先验，关闭 7 天前向滤波）
-   - M6_Full_HMM_RegimePV   : 直接调用 solution.fit / solution.predict（完整 HMM 前向滤波 +
+   - M6_Full_HMM_RegimePV   : 直接调用 regime_pv.fit / regime_pv.predict（完整 HMM 前向滤波 +
                               马尔可夫转移 + NWP 贝叶斯融合 + 三状态 L1 专家混合）
 
 2. 导出结构化结果至 assignment/results/task3/：
@@ -46,7 +46,7 @@ REPO_ROOT = TASK3_DIR.parent
 if str(TASK3_DIR) not in sys.path:
     sys.path.insert(0, str(TASK3_DIR))
 
-import solution
+import regime_pv as solution  # M0–M6 use the original model API.
 
 SEED = solution.SEED
 STATE_NAMES = ["阴雨低辐照态 (S0)", "多云强波动态 (S1)", "晴朗高透射态 (S2)"]
