@@ -28,7 +28,7 @@
    与功率曲线，深入剖析两类核心误差成因：（1）跨日天气突变下的信息缺失过冲；（2）NWP 气象预报自身偏差。
 
 运行方式（在仓库根目录下）：
-    # 完整训练与评估（CPU 上约需 19 分钟）：
+    # 完整训练与评估（CPU 上约需 23 分钟，h=96 约 15 分钟、h=16 约 8 分钟）：
     uv --directory packages/energy-expert run python ../../assignment/task2_comparison.py
     # 基于已保存的滚动预测结果重新执行物理天气分组、更新 CSV/JSON 并重绘图（< 3 秒）：
     uv --directory packages/energy-expert run python ../../assignment/task2_comparison.py --reanalyze
@@ -65,8 +65,9 @@ from eneygyexpert.tuning import GridTunedWindowModel, direct_ridge_grid
 from pvod_split_pipeline import load_station
 
 SEED = 42
-INNER_WINDOWS = 5
-NUM_SAMPLES = 3
+INNER_WINDOWS = 14
+ML_NUM_SAMPLES = 30
+NEURAL_NUM_SAMPLES = 3
 
 # Sandia 白天 (Kt*, VI) 物理天气场景划分参数（Stein, Hansen & Reno, 2012, SAND2012-2088C）
 CLEAR_SKY_SEASON_START = "2019-05-01"
@@ -134,7 +135,7 @@ def build_candidate_models(
         h=h,
         season_length=96,
         params=make_nhits_optuna_space(h),
-        num_samples=NUM_SAMPLES,
+        num_samples=NEURAL_NUM_SAMPLES,
         context_length=context_length,
         historical_covariate_cols=historical,
         future_covariate_cols=future,
@@ -149,14 +150,14 @@ def build_candidate_models(
             h=h,
             season_length=96,
             context_length=context_length,
-            num_samples=NUM_SAMPLES,
+            num_samples=ML_NUM_SAMPLES,
         ),
         create_model(
             "AutoLGBM",
             h=h,
             season_length=96,
             context_length=context_length,
-            num_samples=NUM_SAMPLES,
+            num_samples=ML_NUM_SAMPLES,
         ),
         direct_nwp,
         nhits,
@@ -373,12 +374,25 @@ def plot_task2_figures(
     # 图 2-1：多场景误差对比（左：维度一天气场景；右：维度二预测时长场景，统一展示全部 7 种方法）
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.6, 5.8))
 
-    def _annotate_pair(ax, bars_l, bars_r, raw_l, raw_r, y_cap):
+    def _robust_y_cap(values, margin: float = 1.18, floor: float = 0.25) -> float:
+        """按主体分布设定 y 轴截断上限，避免个别离群高柱压扁其余对比。"""
+        arr = np.asarray(values, dtype=float)
+        med = float(np.median(arr))
+        threshold = 2.0 * med if med > 0 else np.inf
+        inliers = arr[arr <= threshold]
+        if inliers.size == 0:
+            inliers = arr
+        return max(float(inliers.max()) * margin, floor)
+
+    def _annotate_pair(ax, bars_l, bars_r, raw_l, raw_r, y_cap, y_top):
+        close_tol = 0.045 * y_top
+        base_off = 0.012 * y_top
+        extra_off = 0.032 * y_top
         for bl, br, rl, rr in zip(bars_l, bars_r, raw_l, raw_r, strict=True):
             hl, hr = bl.get_height(), br.get_height()
-            close = abs(hl - hr) < 0.06
-            yl = hl + 0.014
-            yr = hr + 0.014
+            close = abs(hl - hr) < close_tol
+            yl = hl + base_off
+            yr = hr + base_off
             xl = bl.get_x() + bl.get_width() / 2
             xr = br.get_x() + br.get_width() / 2
             if close:
@@ -386,9 +400,9 @@ def plot_task2_figures(
                 xl -= 0.03
                 xr += 0.03
                 if hr >= hl:
-                    yr += 0.036
+                    yr += extra_off
                 else:
-                    yl += 0.036
+                    yl += extra_off
             for cx, cy, rv in ((xl, yl, rl), (xr, yr, rr)):
                 lbl = f"{rv:.3f}↑" if rv > y_cap else f"{rv:.3f}"
                 ax.text(
@@ -409,9 +423,10 @@ def plot_task2_figures(
     n_a2 = int(a2["n_windows"].iloc[0])
     x = np.arange(len(model_order))
     w = 0.37
-    y_cap1 = 1.15
     raw_a1 = [float(a1.loc[m, "mae"]) for m in model_order]
     raw_a2 = [float(a2.loc[m, "mae"]) for m in model_order]
+    y_cap1 = _robust_y_cap(raw_a1 + raw_a2)
+    y_top1 = y_cap1 * 1.35
     b1 = ax1.bar(
         x - w / 2,
         [min(v, y_cap1) for v in raw_a1],
@@ -428,21 +443,28 @@ def plot_task2_figures(
         edgecolor="#e11d48",
         label=f"场景A2：多云/阴雨波动天气 ({n_a2}天)",
     )
-    _annotate_pair(ax1, b1, b2, raw_a1, raw_a2, y_cap1)
+    for bar, rv in zip(b1, raw_a1, strict=True):
+        if rv > y_cap1:
+            bar.set_hatch("//")
+    for bar, rv in zip(b2, raw_a2, strict=True):
+        if rv > y_cap1:
+            bar.set_hatch("//")
+    _annotate_pair(ax1, b1, b2, raw_a1, raw_a2, y_cap1, y_top1)
     ax1.set_xticks(x)
     ax1.set_xticklabels(display_names, fontsize=8.3, rotation=22, ha="right", rotation_mode="anchor")
-    ax1.set_ylabel("测试集 MAE")
-    ax1.set_ylim(0, 1.28)
+    ax1.set_ylabel(f"测试集 MAE（超限柱体截断至 {y_cap1:.2f}）" if max(raw_a1 + raw_a2) > y_cap1 else "测试集 MAE")
+    ax1.set_ylim(0, y_top1)
     ax1.set_title("维度一：Sandia (Kt*, VI) 物理天气场景下的日前误差 (h=96)", fontsize=10.8, fontweight="bold")
     ax1.grid(axis="y", alpha=0.22)
-    ax1.legend(loc="upper right", fontsize=8.2)
+    ax1.legend(loc="upper right", fontsize=8.2, framealpha=0.92)
 
     # 子图 2：预测时长对比（超短期 4h vs 日前 24h，统一展示全部 7 种方法）
     t4 = pd.concat([r.summary for r in result_4h.test_results.values()], ignore_index=True).set_index("model")
     t24 = pd.concat([r.summary for r in result_24h.test_results.values()], ignore_index=True).set_index("model")
-    y_cap2 = 0.95
     raw_t4 = [float(t4.loc[m, "mae"]) for m in model_order]
     raw_t24 = [float(t24.loc[m, "mae"]) for m in model_order]
+    y_cap2 = _robust_y_cap(raw_t4 + raw_t24)
+    y_top2 = y_cap2 * 1.35
     b3 = ax2.bar(
         x - w / 2,
         [min(v, y_cap2) for v in raw_t4],
@@ -459,18 +481,25 @@ def plot_task2_figures(
         edgecolor="#6d28d9",
         label="场景B2：日前 24h (h=96)",
     )
-    # 给截断的 AutoNHITS 柱体添加斜线纹理以醒目提示截断
+    # 给被截断的柱体添加斜线纹理以醒目提示截断
     for bar, rv in zip(b3, raw_t4, strict=True):
         if rv > y_cap2:
             bar.set_hatch("//")
-    _annotate_pair(ax2, b3, b4, raw_t4, raw_t24, y_cap2)
+    for bar, rv in zip(b4, raw_t24, strict=True):
+        if rv > y_cap2:
+            bar.set_hatch("//")
+    _annotate_pair(ax2, b3, b4, raw_t4, raw_t24, y_cap2, y_top2)
     ax2.set_xticks(x)
     ax2.set_xticklabels(display_names, fontsize=8.3, rotation=22, ha="right", rotation_mode="anchor")
-    ax2.set_ylabel("测试集整体 MAE（截断上限 0.95）")
-    ax2.set_ylim(0, 1.12)
+    ax2.set_ylabel(
+        f"测试集整体 MAE（超限柱体截断至 {y_cap2:.2f}）"
+        if max(raw_t4 + raw_t24) > y_cap2
+        else "测试集整体 MAE"
+    )
+    ax2.set_ylim(0, y_top2)
     ax2.set_title("维度二：不同预测时长下的整体预测误差", fontsize=10.8, fontweight="bold")
     ax2.grid(axis="y", alpha=0.22)
-    ax2.legend(loc="upper left", fontsize=8.4)
+    ax2.legend(loc="upper left", fontsize=8.4, framealpha=0.92)
 
     fig.tight_layout(w_pad=2.4)
     fig.savefig(figures_dir / "task2_scenario_comparison.png", dpi=180, bbox_inches="tight")
@@ -796,7 +825,7 @@ def main() -> None:
     summary = {
         "random_seed": SEED,
         "inner_windows": INNER_WINDOWS,
-        "num_samples": NUM_SAMPLES,
+        "num_samples": {"ml": ML_NUM_SAMPLES, "neural": NEURAL_NUM_SAMPLES},
         "elapsed_seconds": {"h96": round(elapsed_24h, 2), "h16": round(elapsed_4h, 2)},
         "weather_classification_method": {
             "name": "Sandia Daytime Clear-Sky Index (Kt*) & Variability Index (VI)",
