@@ -349,14 +349,16 @@ def plot_task2_figures(
         "DirectRidgeNWP",
         "AutoNHITS",
         "WeightedEnsemble",
+        "MedianEnsemble",
     ]
     display_names = [
         "SeasonalNaive\n(仅y·统计)",
         "AutoRidge\n(仅y·线性)",
         "AutoLGBM\n(仅y·树模型)",
-        "DirectRidgeNWP\n(y+气象·线性)",
-        "AutoNHITS\n(y+气象·深度)",
+        "DirectRidgeNWP\n(y+H+F·线性)",
+        "AutoNHITS\n(y+H+F·深度)",
         "WeightedEnsemble\n(加权集成)",
+        "MedianEnsemble\n(中位数集成)",
     ]
     colors = {
         "SeasonalNaive": "#94a3b8",
@@ -365,12 +367,11 @@ def plot_task2_figures(
         "DirectRidgeNWP": "#34d399",
         "AutoNHITS": "#818cf8",
         "WeightedEnsemble": "#f43f5e",
+        "MedianEnsemble": "#0f766e",
     }
 
-    # 图 2-1：多场景误差对比（左：天气平稳 vs 天气突变；中：超短期4h vs 日前24h；右：预测步长误差曲线）
-    fig, (ax1, ax2, ax3) = plt.subplots(
-        1, 3, figsize=(18.4, 5.8), gridspec_kw={"width_ratios": [1.08, 1.08, 1.0]}
-    )
+    # 图 2-1：多场景误差对比（左：维度一天气场景；右：维度二预测时长场景，统一展示全部 7 种方法）
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15.6, 5.8))
 
     def _annotate_pair(ax, bars_l, bars_r, raw_l, raw_r, y_cap):
         for bl, br, rl, rr in zip(bars_l, bars_r, raw_l, raw_r, strict=True):
@@ -396,7 +397,7 @@ def plot_task2_figures(
                     lbl,
                     ha="center",
                     va="bottom",
-                    fontsize=7.3,
+                    fontsize=7.6,
                     color="#b91c1c" if rv > y_cap else "#0f172a",
                     fontweight="bold" if rv > y_cap else "normal",
                 )
@@ -407,7 +408,7 @@ def plot_task2_figures(
     n_a1 = int(a1["n_windows"].iloc[0])
     n_a2 = int(a2["n_windows"].iloc[0])
     x = np.arange(len(model_order))
-    w = 0.36
+    w = 0.37
     y_cap1 = 1.15
     raw_a1 = [float(a1.loc[m, "mae"]) for m in model_order]
     raw_a2 = [float(a2.loc[m, "mae"]) for m in model_order]
@@ -429,35 +430,19 @@ def plot_task2_figures(
     )
     _annotate_pair(ax1, b1, b2, raw_a1, raw_a2, y_cap1)
     ax1.set_xticks(x)
-    ax1.set_xticklabels(display_names, fontsize=8.0, rotation=24, ha="right", rotation_mode="anchor")
+    ax1.set_xticklabels(display_names, fontsize=8.3, rotation=22, ha="right", rotation_mode="anchor")
     ax1.set_ylabel("测试集 MAE")
     ax1.set_ylim(0, 1.28)
-    ax1.set_title("维度一：Sandia (Kt*, VI) 物理天气场景下的日前误差 (h=96)", fontsize=10.6, fontweight="bold")
+    ax1.set_title("维度一：Sandia (Kt*, VI) 物理天气场景下的日前误差 (h=96)", fontsize=10.8, fontweight="bold")
     ax1.grid(axis="y", alpha=0.22)
-    ax1.legend(loc="upper right", fontsize=8.0)
+    ax1.legend(loc="upper right", fontsize=8.2)
 
-    # 子图 2：预测时长对比（超短期 4h vs 日前 24h，使用 MedianEnsemble 展示鲁棒集成）
-    horizon_models = [
-        "SeasonalNaive",
-        "AutoRidge",
-        "AutoLGBM",
-        "DirectRidgeNWP",
-        "AutoNHITS",
-        "MedianEnsemble",
-    ]
-    horizon_labels = [
-        "SeasonalNaive\n(仅y·统计)",
-        "AutoRidge\n(仅y·线性)",
-        "AutoLGBM\n(仅y·树模型)",
-        "DirectRidgeNWP\n(y+气象·线性)",
-        "AutoNHITS\n(y+气象·深度)",
-        "MedianEnsemble\n(中位数集成)",
-    ]
+    # 子图 2：预测时长对比（超短期 4h vs 日前 24h，统一展示全部 7 种方法）
     t4 = pd.concat([r.summary for r in result_4h.test_results.values()], ignore_index=True).set_index("model")
     t24 = pd.concat([r.summary for r in result_24h.test_results.values()], ignore_index=True).set_index("model")
     y_cap2 = 0.95
-    raw_t4 = [float(t4.loc[m, "mae"]) for m in horizon_models]
-    raw_t24 = [float(t24.loc[m, "mae"]) for m in horizon_models]
+    raw_t4 = [float(t4.loc[m, "mae"]) for m in model_order]
+    raw_t24 = [float(t24.loc[m, "mae"]) for m in model_order]
     b3 = ax2.bar(
         x - w / 2,
         [min(v, y_cap2) for v in raw_t4],
@@ -480,33 +465,14 @@ def plot_task2_figures(
             bar.set_hatch("//")
     _annotate_pair(ax2, b3, b4, raw_t4, raw_t24, y_cap2)
     ax2.set_xticks(x)
-    ax2.set_xticklabels(horizon_labels, fontsize=8.0, rotation=24, ha="right", rotation_mode="anchor")
+    ax2.set_xticklabels(display_names, fontsize=8.3, rotation=22, ha="right", rotation_mode="anchor")
     ax2.set_ylabel("测试集整体 MAE（截断上限 0.95）")
     ax2.set_ylim(0, 1.12)
     ax2.set_title("维度二：不同预测时长下的整体预测误差", fontsize=10.8, fontweight="bold")
     ax2.grid(axis="y", alpha=0.22)
     ax2.legend(loc="upper left", fontsize=8.4)
 
-    # 子图 3：24h 内按预测步长（Lead 1~96）的误差分布（聚焦 4 种核心有效模型对比）
-    lead_max = 0.0
-    for alias in ["SeasonalNaive", "AutoRidge", "DirectRidgeNWP", "AutoNHITS"]:
-        lead_df = result_24h.test_results[alias].by_lead
-        lead_max = max(lead_max, float(lead_df["mae"].max()))
-        ax3.plot(
-            lead_df["lead"] * 0.25,
-            lead_df["mae"],
-            label=alias,
-            color=colors[alias],
-            linewidth=2.0,
-        )
-    ax3.set_xlabel("超前预测时长（小时，起点 17:30 UTC）")
-    ax3.set_ylabel("各预测步长平均 MAE")
-    ax3.set_ylim(0, max(1.15, float(np.ceil(lead_max * 1.12 * 20) / 20)))
-    ax3.set_title("日前 24h 误差随超前步长演变（正午峰值处差异最大）", fontsize=10.8, fontweight="bold")
-    ax3.grid(alpha=0.22)
-    ax3.legend(loc="upper right", fontsize=8.6)
-
-    fig.tight_layout(w_pad=2.2)
+    fig.tight_layout(w_pad=2.4)
     fig.savefig(figures_dir / "task2_scenario_comparison.png", dpi=180, bbox_inches="tight")
     plt.close(fig)
 
