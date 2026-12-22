@@ -531,19 +531,11 @@ def plot_task2_figures(
     cs_curve = build_empirical_clearsky_curve(frame)
 
     cases = [
-        (
-            0,
-            case1_row,
-            "典型大误差案例 I：跨日转阴辐照骤降（无NWP模型因缺乏未来气象信息严重过冲）",
-        ),
-        (
-            1,
-            case2_row,
-            "典型大误差案例 II：NWP 气象预报自身失准（预报辐照度偏离实测导致全模型误差升高）",
-        ),
+        (0, case1_row),
+        (1, case2_row),
     ]
 
-    for col_idx, row_info, col_title in cases:
+    for col_idx, row_info in cases:
         origin = pd.Timestamp(row_info["origin"])
         ax_p = axes[0, col_idx]
         ax_m = axes[1, col_idx]
@@ -593,7 +585,6 @@ def plot_task2_figures(
 
         ax_p.axvline(origin, color="#dc2626", linestyle=":", linewidth=1.4)
         ax_p.axvspan(horizon_ds[0], horizon_ds[-1], color="#fef2f2", alpha=0.4)
-        ax_p.set_title(col_title, fontsize=10.4, fontweight="bold", pad=56)
         ax_p.set_ylabel("发电功率 (Power)")
         ax_p.xaxis.set_major_locator(mdates.HourLocator(byhour=[0, 12]))
         ax_p.xaxis.set_major_formatter(mdates.DateFormatter("%m-%d %H:%M"))
