@@ -1,11 +1,11 @@
 [project]
 name = "wanxiang-pv-task3"
 version = "0.1.0"
-description = "Stochastic Processes Final Assignment - Task 3 HMM-RegimePV Day-Ahead PV Power Forecasting"
+description = "Stochastic Processes Final Assignment - Task 3 State-Weighted Analog HMM Day-Ahead PV Power Forecasting"
 readme = "README.md"
 requires-python = ">=3.11"
 # solution.py & run.py only require numpy and pandas (zero scipy/sklearn dependency at blind-test time).
-# matplotlib is only needed for generating analysis plots in experiments_task3.py.
+# matplotlib is only needed for generating analysis plots in plot_comparison.py.
 dependencies = [
     "numpy>=1.26.0",
     "pandas>=2.1.0",
