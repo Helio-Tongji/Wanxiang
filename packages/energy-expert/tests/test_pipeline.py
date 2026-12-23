@@ -50,6 +50,24 @@ def test_window_count():
     assert automatic_window_count(21, 4, 4) == 5
 
 
+def test_custom_inner_step_size_only_changes_inner_cv():
+    dates = pd.date_range('2020', periods=100, freq='h')
+    data = ForecastData(pd.DataFrame(dict(unique_id=['a'] * 100, ds=dates,
+                                         y=np.tile([0., 1., 2., 3.], 25))), freq='h')
+    fits = []
+    grid = GridTunedWindowModel([
+        AuditedSeasonal(4, 'period4', fits),
+        AuditedSeasonal(3, 'period3', fits),
+    ], alias='Tuned', inner_h=4)
+    result = train_validation_test(
+        data, [grid], h=4, step_size=4, inner_step_size=8, min_train_size=8
+    )
+    assert result.inner_n_windows == 7
+    assert result.tuning_logs['Tuned'][0].inner_step_size == 8
+    assert result.validation['Tuned'].forecasts.origin.nunique() == 5
+    assert result.test.forecasts.origin.nunique() == 5
+
+
 def test_default_median_adapter_keeps_candidate_and_prediction_ensemble_results():
     from eneygyexpert.rolling_models.ensemble import MedianEnsembleAdapter
 

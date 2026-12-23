@@ -42,6 +42,7 @@ def train_validation_test(
     *,
     h: int,
     step_size: int | None = None,
+    inner_step_size: int | None = None,
     train_fraction: float = 0.6,
     validation_fraction: float = 0.2,
     min_train_size: int | None = None,
@@ -88,6 +89,9 @@ def train_validation_test(
     train_n = int(len(dates) * train_fraction)
     val_end_n = train_n + int(len(dates) * validation_fraction)
     step = h if step_size is None else step_size
+    inner_step = step if inner_step_size is None else inner_step_size
+    if inner_step < 1:
+        raise ValueError("inner_step_size must be positive")
     options = [
         candidate
         for m in models
@@ -110,7 +114,7 @@ def train_validation_test(
         raise ValueError(
             f"min_train_size must be at least {required} for these candidates"
         )
-    inner_count = automatic_window_count(train_n, h, step, minimum)
+    inner_count = automatic_window_count(train_n, h, inner_step, minimum)
     automatic_window_count(val_end_n - train_n, h, step)
     automatic_window_count(len(dates) - val_end_n, h, step)
     train_window = data.window(dates[train_n - 1], h).model_input()
@@ -120,7 +124,7 @@ def train_validation_test(
         mode = model.capabilities.tuning_mode
         if mode != "fixed":
             model.inner_n_windows = inner_count
-            model.inner_step_size = step
+            model.inner_step_size = inner_step
             if hasattr(model, "inner_refit"):
                 model.inner_refit = True
             model.metric = metric
