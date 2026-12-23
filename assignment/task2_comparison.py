@@ -28,7 +28,7 @@
    与功率曲线，深入剖析两类核心误差成因：（1）跨日天气突变下的信息缺失过冲；（2）NWP 气象预报自身偏差。
 
 运行方式（在仓库根目录下）：
-    # 完整训练与评估（CPU 上约需 23 分钟，h=96 约 15 分钟、h=16 约 8 分钟）：
+    # 完整训练与评估（CPU 上约需 33 分钟，h=96 约 20 分钟、h=16 约 13 分钟）：
     uv --directory packages/energy-expert run python ../../assignment/task2_comparison.py
     # 基于已保存的滚动预测结果重新执行物理天气分组、更新 CSV/JSON 并重绘图（< 3 秒）：
     uv --directory packages/energy-expert run python ../../assignment/task2_comparison.py --reanalyze
@@ -65,7 +65,10 @@ from eneygyexpert.tuning import GridTunedWindowModel, direct_ridge_grid
 from pvod_split_pipeline import load_station
 
 SEED = 42
-INNER_WINDOWS = 14
+INNER_WINDOWS_24H = 14       # 日前 24h (h=96, inner_step=96): 覆盖 14.0 天
+INNER_STEP_24H = 96
+INNER_WINDOWS_4H = 18        # 超短期 4h (h=16, inner_step=80=20h): 覆盖 14.3 天，且均匀遍历全部 6 个 4h 日内相位各 3 次
+INNER_STEP_4H = 80
 ML_NUM_SAMPLES = 30
 NEURAL_NUM_SAMPLES = 3
 
@@ -85,15 +88,17 @@ def configure_chinese_plot() -> None:
 
 
 def make_nhits_optuna_space(h: int):
-    """CPU 友好且带标准化的 AutoNHITS 搜索空间（避免气象量纲差异导致梯度爆炸）。"""
+    """CPU 友好且带标准化的 AutoNHITS 搜索空间（保证历史回看至少覆盖 1 个完整日周期 96 步=24h）。"""
+
+    input_sizes = [max(96, 2 * h), max(192, 3 * h)]
 
     def _space(trial):
-        input_mult = trial.suggest_categorical("input_mult", [2, 3])
+        input_size = trial.suggest_categorical("input_size", input_sizes)
         lr = trial.suggest_float("learning_rate", 8e-4, 3e-3, log=True)
         max_steps = trial.suggest_categorical("max_steps", [200, 320])
         width = trial.suggest_categorical("mlp_width", [128, 256])
         return {
-            "input_size": input_mult * h,
+            "input_size": input_size,
             "learning_rate": lr,
             "max_steps": max_steps,
             "mlp_units": 3 * [[width, width]],
@@ -117,9 +122,9 @@ def build_candidate_models(
     direct_candidates = direct_ridge_grid(
         historical_covariate_cols=historical,
         future_covariate_cols=future,
-        lags=(4, 16),
+        lags=(4, 16, 96),
         context_lengths=(None,),
-        alphas=(1.0, 15.0, 100.0),
+        alphas=(1.0, 15.0, 100.0, 500.0),
         lower_bound=0.0,
     )
     direct_nwp = GridTunedWindowModel(
@@ -171,15 +176,17 @@ def run_horizon_experiment(
     *,
     h: int,
     step: int,
+    inner_windows: int,
+    inner_step: int,
     out_dir: Path,
 ):
     dates = pd.DatetimeIndex(sorted(data.history.ds.unique()))
     train_n = int(len(dates) * 0.6)
     context = 672
     min_train_size = max(
-        train_n - h - (INNER_WINDOWS - 1) * step,
+        train_n - h - (inner_windows - 1) * inner_step,
         context + h,
-        3 * h + h + 1,
+        max(192, 3 * h) + h + 1,
     )
     models = build_candidate_models(h, historical, future, context_length=context)
     t0 = time.perf_counter()
@@ -188,6 +195,7 @@ def run_horizon_experiment(
         models,
         h=h,
         step_size=step,
+        inner_step_size=inner_step,
         min_train_size=min_train_size,
         seasonality=96,
         metric="mae",
@@ -196,7 +204,10 @@ def run_horizon_experiment(
     )
     elapsed = time.perf_counter() - t0
     save_pipeline_result(result, out_dir)
-    print(f"[h={h}, step={step}] Finished in {elapsed:.1f}s (inner_windows={result.inner_n_windows})")
+    print(
+        f"[h={h}, step={step}] Finished in {elapsed:.1f}s "
+        f"(inner_windows={result.inner_n_windows}, inner_step={inner_step})"
+    )
     return result, elapsed
 
 
@@ -801,12 +812,26 @@ def main() -> None:
 
     print(">>> Running Horizon Scenario B2: Day-ahead 24h (h=96, step=96)...")
     result_24h, elapsed_24h = run_horizon_experiment(
-        data, historical, future, h=96, step=96, out_dir=results_dir / "h96_day_ahead"
+        data,
+        historical,
+        future,
+        h=96,
+        step=96,
+        inner_windows=INNER_WINDOWS_24H,
+        inner_step=INNER_STEP_24H,
+        out_dir=results_dir / "h96_day_ahead",
     )
 
     print(">>> Running Horizon Scenario B1: Ultra-short-term 4h (h=16, step=16)...")
     result_4h, elapsed_4h = run_horizon_experiment(
-        data, historical, future, h=16, step=16, out_dir=results_dir / "h16_short_term"
+        data,
+        historical,
+        future,
+        h=16,
+        step=16,
+        inner_windows=INNER_WINDOWS_4H,
+        inner_step=INNER_STEP_4H,
+        out_dir=results_dir / "h16_short_term",
     )
 
     win_df, scen_df = analyze_weather_scenarios_and_windows(frame, result_24h)
@@ -824,7 +849,10 @@ def main() -> None:
 
     summary = {
         "random_seed": SEED,
-        "inner_windows": INNER_WINDOWS,
+        "inner_validation": {
+            "h96": {"n_windows": INNER_WINDOWS_24H, "step_size": INNER_STEP_24H, "span_days": round(((INNER_WINDOWS_24H - 1) * INNER_STEP_24H + 96) / 96, 2)},
+            "h16": {"n_windows": INNER_WINDOWS_4H, "step_size": INNER_STEP_4H, "span_days": round(((INNER_WINDOWS_4H - 1) * INNER_STEP_4H + 16) / 96, 2)},
+        },
         "num_samples": {"ml": ML_NUM_SAMPLES, "neural": NEURAL_NUM_SAMPLES},
         "elapsed_seconds": {"h96": round(elapsed_24h, 2), "h16": round(elapsed_4h, 2)},
         "weather_classification_method": {
